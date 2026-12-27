@@ -3,7 +3,6 @@ build/
 app/build/
 local.properties
 app/release.keystore
-barahi-cosmic.apk
 .DS_Store
 *.iml
 .idea/
