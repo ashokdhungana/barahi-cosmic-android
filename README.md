@@ -4,7 +4,7 @@ Offline 3D Milky Way & Solar System Explorer Android app packaged from [ashokdhu
 
 ## Download APK
 
-- **GitHub (Direct Download)**: [barahi-cosmic.apk](https://github.com/ashokdhungana/barahi-cosmic-android/raw/main/barahi-cosmic.apk)
+- **GitHub (Direct Download)**: [barahi-cosmic.apk](https://raw.githubusercontent.com/ashokdhungana/barahi-cosmic-android/main/barahi-cosmic.apk)
 - **Google Drive**: [barahi-cosmic.apk](https://drive.google.com/file/d/1OBa0qxq4SoPfXLyZK62EiQDhNQXQzh0K/view?usp=drivesdk)
 
 ## Features
