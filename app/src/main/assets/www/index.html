@@ -190,8 +190,8 @@
   #scalecmp-close { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); cursor: pointer; font: inherit; font-size: 22px; color: #cbd5e1; background: none; border: 0; padding: 6px 10px; }
   #scalecmp-close:hover { color: #fff; }
   #return-mw { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 50; display: none;
-    padding: 8px 16px; border-radius: 20px; cursor: pointer; background: rgba(20,26,40,.72);
-    border: 1px solid rgba(255,255,255,.14); color: #cfe0ff; font-family: inherit; font-size: 13px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+    padding: 8px 16px; border-radius: 20px; cursor: pointer; background: rgba(12,18,34,.90);
+    border: 1px solid rgba(255,255,255,.14); color: #cfe0ff; font-family: inherit; font-size: 13px; }
   #return-mw:hover { background: rgba(30,40,60,.85); color: #fff; }
   body.gx-cinema #beacon-panel { display: none !important; }
   /* mobile: panel becomes a bottom drawer */
@@ -205,6 +205,9 @@
     .solar-label { font-size: 11px; letter-spacing: .04em; }
     .solar-label small { font-size: 9px; }
     #scalecmp svg { width: auto; height: min(431px, calc(100vh - 130px)); } /* readable labels (~1400 px wide); #scalecmp-scroll pans it */
+  }
+  @media (max-height: 500px) and (pointer: coarse) {
+    #beacon-panel { top: calc(56px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 70px); width: 280px; }
   }
   /* touch targets: 44 px on any touch screen, and on narrow windows as before */
   @media (max-width: 640px), (pointer: coarse) {
@@ -361,7 +364,7 @@
   var outputHeight = videoMode ? videoConfig.height : window.innerHeight;
   var renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false }); // frames go through the composers' render targets; an MSAA backbuffer only cost memory
+    renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false }); // frames go through the composers' render targets; an MSAA backbuffer only cost memory
   } catch (glError) { // WebGL off or unavailable: explain, then stop (nothing below can run without it)
     var noGlLang = 'en'; try { noGlLang = localStorage.getItem('gx-lang') || 'en'; } catch (e) {}
     setMsg({ en: 'Galaxy Explorer needs WebGL, which is turned off or unavailable in this browser.', hans: '本页面需要 WebGL,但当前浏览器未启用或不支持。',
@@ -381,7 +384,11 @@
     clearTimeout(glLostTimer); glLostTimer = setTimeout(function () { setMsg(m[1]); }, 4000);
   });
   cv.addEventListener('webglcontextrestored', function () { clearTimeout(glLostTimer); setMsg(''); }); // three re-uploads textures/buffers on the next frame; render-target bakes redo themselves (bakeNebula)
-  renderer.setPixelRatio(videoMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  var isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 0 && Math.max(window.innerWidth, window.innerHeight) < 1200);
+  var isLowMemMobile = isMobileDevice && (!navigator.deviceMemory || navigator.deviceMemory <= 4);
+  var maxDpr = isLowMemMobile ? 1 : (isMobileDevice ? 1.25 : 2);
+  var bloomScale = isMobileDevice ? 0.5 : 1;
+  renderer.setPixelRatio(videoMode ? 1 : Math.min(window.devicePixelRatio || 1, maxDpr));
   renderer.setSize(outputWidth, outputHeight);
   renderer.toneMapping = THREE.NoToneMapping; // tone-mapped AFTER bloom via a final ACES pass instead
   var scene = new THREE.Scene();
@@ -662,7 +669,7 @@
     composer = new THREE.EffectComposer(renderer);
     if (renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float')) composer.renderTarget1.texture.type = composer.renderTarget2.texture.type = THREE.HalfFloatType; // HDR scene buffer: an 8-bit one clipped at 1.0 before bloom + ACES and banded the dark core halo into rings
     composer.addPass(new THREE.RenderPass(scene, camera));
-    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(outputWidth, outputHeight), BLOOM.strength, BLOOM.radius, BLOOM.threshold));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(Math.max(1, Math.floor(outputWidth * bloomScale)), Math.max(1, Math.floor(outputHeight * bloomScale))), BLOOM.strength, BLOOM.radius, BLOOM.threshold));
     // tone-map AFTER bloom (ACES + gamma) so bright cores compress to colour instead of clipping to white
     composer.addPass(new THREE.ShaderPass({
       uniforms: { tDiffuse: { value: null }, uExposure: { value: TONE.exposure } },
@@ -3620,7 +3627,7 @@
       solarComposer.addPass(new THREE.RenderPass(solarScene, solarCamera));
       // high threshold: the Sun blooms, planets get a whisper, dim twinkle stars stay OUT of the
       // bloom mips (sub-threshold sparkles are what caused RGB confetti in the past)
-      solarComposer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(outputWidth, outputHeight), 0.42, 0.38, 0.93)); // restrained: the Sun glows without whiting out at distance
+      solarComposer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(Math.max(1, Math.floor(outputWidth * bloomScale)), Math.max(1, Math.floor(outputHeight * bloomScale))), 0.42, 0.38, 0.93)); // restrained: the Sun glows without whiting out at distance
       solarComposer.addPass(new THREE.ShaderPass(THREE.CopyShader));
       solarComposer.setSize(outputWidth, outputHeight);
       if (perfBloomOff) setBloomEnabled(solarComposer, false);
@@ -3633,7 +3640,7 @@
     try {
       skyComposer = new THREE.EffectComposer(renderer);
       skyComposer.addPass(new THREE.RenderPass(skyScene, skyCamera));
-      skyComposer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(outputWidth, outputHeight), 0.7, 0.6, 0.15));
+      skyComposer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(Math.max(1, Math.floor(outputWidth * bloomScale)), Math.max(1, Math.floor(outputHeight * bloomScale))), 0.7, 0.6, 0.15));
       skyComposer.addPass(new THREE.ShaderPass(THREE.CopyShader)); // final output pass — UnrealBloomPass alone renders black to screen
       skyComposer.setSize(outputWidth, outputHeight);
       if (perfBloomOff) setBloomEnabled(skyComposer, false);
@@ -4380,8 +4387,8 @@
   // below), take ONE step down degradeRendering()'s ladder, ordered by measured payoff —
   // halve the raymarch steps, drop to 1x resolution, drop bloom (tone-mapping stays), hide
   // the raymarched nebulae, and only then halve the dust (perfScale 1 → .5 → .25). Never scales back up.
-  var perfScale = 1, perfEMA = 16.7, perfLast = 0, perfNextCheck = videoNow() + 8000;
-  var perfVolHalved = false, perfVolHidden = false, perfBloomOff = false;
+  var perfScale = isLowMemMobile ? 0.65 : (isMobileDevice ? 0.8 : 1), perfEMA = 16.7, perfLast = 0, perfNextCheck = videoNow() + 3500;
+  var perfVolHalved = isMobileDevice, perfVolHidden = false, perfBloomOff = false;
   function flashMsg(text) { setMsg(text); setTimeout(function () { var el = document.getElementById('msg'); if (el && el.textContent === text) setMsg(''); }, 2500); }
   function setBloomEnabled(c, on) { if (c) for (var i = 0; i < c.passes.length; i++) if (c.passes[i] instanceof THREE.UnrealBloomPass) c.passes[i].enabled = on; }
   function degradeRendering(withVolumes) { // one step down the shared, one-way ladder; returns what changed ('' when exhausted)
@@ -4529,8 +4536,8 @@
     perfLast = fnow;
     if (paintQueue.length) perfNextCheck = Math.max(perfNextCheck, fnow + 8000); // tile bakes are a one-off cost: judge the frame rate only after them
     if (!videoMode && fnow > perfNextCheck) {
-      perfNextCheck = fnow + 10000;
-      if (perfEMA > 40) { // sustained < ~25fps
+      perfNextCheck = fnow + 4000;
+      if (perfEMA > 33) { // sustained < ~30fps
         var galaxyStep = degradeRendering(true);
         if (!galaxyStep && perfScale > 0.26) { perfScale *= 0.5; buildDust(dustFor()); galaxyStep = 'dust density reduced'; } // measured ~5% — last resort
         if (galaxyStep) flashMsg('low frame rate — ' + galaxyStep);
@@ -5041,7 +5048,7 @@
         ' gl_FragColor = vec4(T, 1.0); }';
       var basis = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q0.clone().invert()));
       var vmat = new THREE.ShaderMaterial({
-        uniforms: { uCenter: { value: P.clone() }, uR: { value: R }, uGain: { value: (v.gain || 1.0) * 13.0 }, uTime: { value: 0 }, uBasis: { value: basis }, uSteps: { value: 18 } },
+        uniforms: { uCenter: { value: P.clone() }, uR: { value: R }, uGain: { value: (v.gain || 1.0) * 13.0 }, uTime: { value: 0 }, uBasis: { value: basis }, uSteps: { value: isMobileDevice ? 9 : 18 } },
         vertexShader: 'varying vec3 vWorld; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
         fragmentShader: frag, transparent: true, depthWrite: false, depthTest: false, blending: THREE.MultiplyBlending
       });
